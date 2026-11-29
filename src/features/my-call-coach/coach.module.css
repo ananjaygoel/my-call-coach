@@ -1,0 +1,59 @@
+.panel {
+  color: var(--ink, #122b28);
+  background: var(--panel, #fff);
+  border: 1px solid var(--line-2, #cfddda);
+  border-radius: 16px;
+  padding: clamp(16px, 4vw, 28px);
+  margin-bottom: 20px;
+  line-height: 1.45;
+}
+
+.panel h2, .panel h3, .panel p { margin: 0; }
+.panel h2 { font-size: 1.35rem; font-weight: 650; }
+.panel h3 { font-size: 1rem; font-weight: 650; }
+.header, .controls, .form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.header { justify-content: space-between; margin-bottom: 18px; }
+.header p, .detail, .hint { color: var(--muted, #49635d); font-size: .86rem; }
+.language { display: grid; gap: 4px; color: var(--muted, #49635d); font-size: .78rem; }
+.panel select, .form input {
+  border: 1px solid var(--line-2, #bdceca);
+  border-radius: 8px;
+  padding: 8px 11px;
+  color: inherit;
+  background: var(--panel, #fff);
+  font: inherit;
+}
+.panel button { cursor: pointer; font: inherit; font-weight: 650; }
+.panel button:disabled { cursor: default; opacity: .57; }
+.mic, .secondary {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 8px 13px;
+}
+.mic { border: 1px solid #165345; background: #165345; color: #fff; }
+.mic svg { width: 19px; height: 19px; }
+.mic[aria-pressed="true"] { background: #9a3636; border-color: #9a3636; }
+.secondary { background: var(--panel, #fff); color: inherit; border: 1px solid var(--line-2, #bdceca); }
+.readAloud { color: var(--muted, #49635d); font-size: .85rem; }
+.readAloud input { accent-color: #165345; }
+.form { margin-top: 12px; }
+.form input { flex: 1 1 180px; min-width: 0; }
+.panel .heard, .panel .notice, .panel .error { margin-top: 11px; font-size: .85rem; }
+.heard, .notice { color: var(--muted, #49635d); }
+.error { color: var(--danger, #a02424); }
+.answer, .example {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2, #d4e3dd);
+  border-radius: 10px;
+  background: var(--panel-2, #f3f8f5);
+}
+.answer p + p, .answer h3 + p { margin-top: 7px; }
+.suggestion { font-size: .9rem; }
+.example blockquote { margin: 7px 0 12px; }
+.example .hint { margin-left: 9px; }
+.callLink { display: inline-block; color: inherit; text-underline-offset: 3px; text-decoration: underline; }

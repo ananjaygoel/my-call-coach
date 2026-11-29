@@ -1,0 +1,15 @@
+{
+  "name": "convo-my-call-coach-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild round2-demo/demo/entry.tsx --bundle --minify --outdir=dist --jsx=automatic && esbuild round2-demo/demo/server.ts --bundle --platform=node --format=esm --outfile=dist/server.mjs",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  }
+}

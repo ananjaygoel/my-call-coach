@@ -1,0 +1,9 @@
+:root { font-family: system-ui, -apple-system, sans-serif; color: #102b25; background: #ecf3ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.brand { background: #10342b; color: #f0fbf6; padding: 14px max(24px, calc((100vw - 800px) / 2)); font-weight: 700; white-space: nowrap; }
+main { width: min(800px, calc(100% - 32px)); margin: clamp(24px, 6vw, 60px) auto; }
+.section-label { margin: 0 0 4px; color: #396458; font-size: .9rem; font-weight: 650; }
+h1 { font-size: clamp(2rem, 6vw, 3.3rem); line-height: 1.1; margin: 0; letter-spacing: -.04em; }
+.description { margin: 12px 0 10px; color: #36574f; }
+.data-note { margin: 0 0 19px; font-size: .83rem; color: #43655c; }
