@@ -1,10 +1,9 @@
-import { coachBehaviors, coachLookbackDays, type CoachBehavior, type CoachEvidence, type CoachInput, type CoachReply, type EvidenceReference } from "./contract";
+import { coachBehaviorKeys, coachBehaviors, coachLookbackDays, type CoachBehavior, type CoachEvidence, type CoachInput, type CoachReply, type EvidenceReference } from "./contract";
 import { interpretUtterance } from "./interpret";
 
 export const coachCallLimit = 50;
 const evidenceSearchLimit = 8;
 const minimumScoredCalls = 3;
-const behaviors: CoachBehavior[] = ["nextStep", "discovery"];
 
 type CoachEvaluation = {
   id: string;
@@ -158,19 +157,38 @@ export async function answerCoach(source: CoachSource, input: CoachInput, now = 
   const recent = await source.recentCalls(start, now);
   const limited = recent.length > coachCallLimit;
   const calls = recent.slice(0, coachCallLimit);
-  const scores = (intent === "improve" ? behaviors : [intent]).map((behavior) => scoreBehavior(calls, behavior));
+  const broad = intent === "improve" || intent === "strength" || intent === "overview";
+  const scores = (broad ? coachBehaviorKeys : [intent]).map((behavior) => scoreBehavior(calls, behavior));
   const sufficient = scores.filter(({ decisions }) => decisions.length >= minimumScoredCalls);
+  // Worst miss rate first; with equal rates, the finding backed by more calls.
+  // Array.sort is stable, so remaining ties keep the scorecard's order.
   sufficient.sort((left, right) =>
     right.misses.length / right.decisions.length - left.misses.length / left.decisions.length ||
     right.decisions.length - left.decisions.length,
   );
-  const [selected] = sufficient;
-  if (!selected) {
+  if (!sufficient.length) {
     return { kind: "insufficient", examined: calls.length, eligible: Math.max(...scores.map(({ decisions }) => decisions.length)), limited };
   }
+  if (intent === "overview") {
+    return {
+      kind: "overview",
+      examined: calls.length,
+      limited,
+      rows: sufficient.map(({ behavior, decisions, misses }) => ({ behavior, eligible: decisions.length, missed: misses.length })),
+    };
+  }
 
+  const focus = intent === "strength" ? "strength" : "improve";
+  // The strongest area is the lowest miss rate; among equals, the one seen most.
+  const selected = focus === "strength"
+    ? [...sufficient].sort((left, right) =>
+      left.misses.length / left.decisions.length - right.misses.length / right.decisions.length ||
+      right.decisions.length - left.decisions.length)[0]
+    : sufficient[0];
   const { behavior, decisions, misses } = selected;
-  const candidates = (misses.length ? misses : decisions).filter(({ quote }) => quote).slice(0, evidenceSearchLimit);
+  const passes = decisions.filter(({ outcome }) => outcome === "yes");
+  const examples = focus === "strength" ? passes : misses.length ? misses : decisions;
+  const candidates = examples.filter(({ quote }) => quote).slice(0, evidenceSearchLimit);
   const evidenceCalls = candidates.length
     ? await source.evidenceCalls(candidates.map(({ reference }) => reference.callId), start, now)
     : [];
@@ -189,6 +207,7 @@ export async function answerCoach(source: CoachSource, input: CoachInput, now = 
 
   return {
     kind: "assessment",
+    focus,
     behavior,
     examined: calls.length,
     eligible: decisions.length,

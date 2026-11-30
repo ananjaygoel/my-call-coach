@@ -14,11 +14,51 @@ function recognitionConstructor() {
 }
 
 type Language = "hi-IN" | "en-IN";
+type MicrophonePolicy = { allowsFeature(feature: "microphone"): boolean };
 
 const requestFailure = "The coach could not answer right now. Send your question again.";
 
-function spokenAssessment(reply: Extract<CoachReply, { kind: "assessment" }>, language: Language) {
+type Assessment = Extract<CoachReply, { kind: "assessment" }>;
+type Overview = Extract<CoachReply, { kind: "overview" }>;
+
+const starterQuestions: Record<Language, string[]> = {
+  "hi-IN": ["मैं अपनी कॉल्स में क्या बेहतर कर सकती हूँ?", "मैंने क्या अच्छा किया?", "मेरा पूरा स्कोरकार्ड दिखाओ", "क्या मैंने ग्राहक का बजट पूछा?"],
+  "en-IN": ["What could I improve?", "What did I do well?", "Show me my scorecard", "Did I ask about budget?"],
+};
+
+function followUpQuestions(language: Language, hasExample: boolean, hasClip: boolean, overview: boolean): string[] {
+  const hindi = language === "hi-IN";
+  if (overview) return hindi
+    ? ["अगली कॉल पर क्या बोलूँ?", "क्या मैंने पूछा फ़ैसला कौन लेगा?", "मैंने क्या अच्छा किया?"]
+    : ["What should I say next time?", "Did I find out who makes the decision?", "What did I do well?"];
+  return [
+    ...(hasExample ? [hindi ? "कौन सी कॉल?" : "Which call was that?"] : []),
+    ...(hasClip ? [hindi ? "वो part सुनाओ" : "Play the clip"] : []),
+    hindi ? "अगली कॉल पर क्या बोलूँ?" : "What should I say next time?",
+    hindi ? "मेरा पूरा स्कोरकार्ड दिखाओ" : "Show me my scorecard",
+  ];
+}
+
+function spokenOverview(reply: Overview, language: Language) {
+  const worst = reply.rows[0];
+  const best = reply.rows[reply.rows.length - 1];
+  if (!worst.missed) return language === "en-IN"
+    ? `Your scorecard marked every checked area as met on all scored calls.`
+    : `स्कोरकार्ड के अनुसार आपने हर जाँचे गए हिस्से को सभी कॉल में पूरा किया।`;
+  if (language === "en-IN") {
+    return `I checked ${reply.rows.length} areas. Your biggest gap is: ${coachBehaviors[worst.behavior].label}, missed on ${worst.missed} of ${worst.eligible} calls. Your strongest area is: ${coachBehaviors[best.behavior].label}.`;
+  }
+  return `मैंने ${reply.rows.length} चीज़ें जाँचीं। सबसे बड़ी कमी: ${coachBehaviors[worst.behavior].labelHindi}, ${worst.eligible} में से ${worst.missed} कॉल में। सबसे अच्छा: ${coachBehaviors[best.behavior].labelHindi}।`;
+}
+
+function spokenAssessment(reply: Assessment, language: Language) {
   const behavior = coachBehaviors[reply.behavior];
+  if (reply.focus === "strength") {
+    const met = reply.eligible - reply.missed;
+    return language === "en-IN"
+      ? `Your strongest area is: ${behavior.label}. You did this on ${met} of ${reply.eligible} scored calls.`
+      : `आपकी सबसे अच्छी बात: ${behavior.labelHindi}। ${reply.eligible} में से ${met} कॉल में आपने यह किया।`;
+  }
   if (language === "en-IN") {
     const result = reply.missed
       ? `Your scorecard marked ${reply.missed} of ${reply.eligible} calls as missing this behavior. Focus on: ${behavior.label}. ${behavior.suggestion}`
@@ -42,7 +82,8 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
   const [voiceError, setVoiceError] = useState("");
   const [speechError, setSpeechError] = useState("");
   const [requestError, setRequestError] = useState("");
-  const [assessment, setAssessment] = useState<Extract<CoachReply, { kind: "assessment" }>>();
+  const [assessment, setAssessment] = useState<Assessment>();
+  const [overview, setOverview] = useState<Overview>();
   const [notice, setNotice] = useState("");
   const [example, setExample] = useState<CoachEvidence>();
   const [playAttempt, setPlayAttempt] = useState(0);
@@ -53,6 +94,18 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
   const previousEvidence = useRef<EvidenceReference | undefined>(undefined);
   const previousBehavior = useRef<CoachBehavior | undefined>(undefined);
   const speech = useRef<SpeechSynthesisUtterance | null>(null);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    const currentDocument = document as Document & { permissionsPolicy?: MicrophonePolicy; featurePolicy?: MicrophonePolicy };
+    const policy = currentDocument.permissionsPolicy ?? currentDocument.featurePolicy;
+    const [navigation] = performance.getEntriesByType("navigation");
+    // A tab opened before sign-in can still carry its original policy after a
+    // client redirect. Reload once from Coaching to load the session policy.
+    if (policy?.allowsFeature("microphone") === false && navigation && new URL(navigation.name).pathname !== window.location.pathname) {
+      window.location.reload();
+    }
+  }, [workspaceId]);
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -118,6 +171,7 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
 
   function clearAnswer() {
     setAssessment(undefined);
+    setOverview(undefined);
     setExample(undefined);
     previousEvidence.current = undefined;
     previousBehavior.current = undefined;
@@ -127,6 +181,7 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
     setInput(text);
     // Hide the old answer while keeping the context for a corrected follow-up.
     setAssessment(undefined);
+    setOverview(undefined);
     setExample(undefined);
   }
 
@@ -165,7 +220,16 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
       if (!reply || typeof reply !== "object") throw new Error(requestFailure);
       if ("error" in reply) throw new Error(typeof reply.error === "string" ? reply.error : requestFailure);
       if (!response.ok || !("kind" in reply)) throw new Error(requestFailure);
-      if (reply.kind === "assessment") {
+      if (reply.kind === "overview") {
+        setAssessment(undefined);
+        setExample(undefined);
+        setOverview(reply);
+        previousEvidence.current = undefined;
+        // "What should I say next time?" then refers to the biggest gap.
+        previousBehavior.current = reply.rows[0].behavior;
+        read(spokenOverview(reply, language));
+      } else if (reply.kind === "assessment") {
+        setOverview(undefined);
         setAssessment(reply);
         setExample(reply.evidence);
         previousEvidence.current = reply.evidence?.reference;
@@ -225,8 +289,8 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
           );
         } else {
           announce(
-            "I can review how you asked about customer needs and agreed next steps on recent calls. Try asking ‘What could I improve?’",
-            "मैं हाल की कॉल में ग्राहक की ज़रूरत पूछने और अगले कदम तय करने पर सुझाव दे सकती हूँ। पूछें ‘मैं अपनी कॉल में क्या बेहतर कर सकती हूँ?’",
+            "I can review six things from your sales scorecard: customer needs, budget, who decides, timeline, objections and next steps. Tap a question below or ask ‘What could I improve?’",
+            "मैं आपके सेल्स स्कोरकार्ड की छह चीज़ें देख सकती हूँ: ग्राहक की ज़रूरत, बजट, फ़ैसला कौन लेगा, टाइमलाइन, आपत्तियाँ और अगला कदम। नीचे कोई सवाल चुनें, या पूछें ‘मैं अपनी कॉल में क्या बेहतर कर सकती हूँ?’",
           );
         }
       }
@@ -317,13 +381,21 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
     void submit("Play the clip");
   }
 
+  function ask(question: string) {
+    setRecognized("");
+    void submit(question);
+  }
+
   const questionInField = listening ? recognized : input;
+  const suggestions = assessment || overview
+    ? followUpQuestions(language, Boolean(example), Boolean(example?.clip), Boolean(overview))
+    : starterQuestions[language];
   const canSend = Boolean(questionInField.trim()) && questionInField.length <= 300;
 
   return (
     <section aria-label="My Call Coach" className={styles.panel}>
       <header className={styles.header}>
-        <div><h2>My Call Coach</h2><p>Review customer needs and agreed next steps on your sales calls from the last {coachLookbackDays} days.</p></div>
+        <div><h2>My Call Coach</h2><p>Ask about customer needs, budget, who decides, timeline, objections and next steps on your sales calls from the last {coachLookbackDays} days.</p></div>
         <label className={styles.language}>Microphone language
           <select value={language} disabled={listening || pending} onChange={(event) => setLanguage(event.currentTarget.value as Language)}>
             <option value="hi-IN">Hindi / Hinglish</option>
@@ -365,15 +437,43 @@ export function CoachPanel({ endpoint, workspaceId }: { endpoint: string; worksp
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {speechError && <p role="status" className={styles.notice}>{speechError}</p>}
 
+      {!pending && !listening && (
+        <div className={styles.suggestions} aria-label={assessment || overview ? "Follow-up questions" : "Example questions"} role="group">
+          <span className={styles.hint}>{assessment || overview ? "Ask next" : "Try asking"}</span>
+          {suggestions.map((question) => (
+            <button key={question} type="button" className={styles.chip} onClick={() => ask(question)}>{question}</button>
+          ))}
+        </div>
+      )}
+
+      {!pending && overview && (
+        <div aria-live="polite" className={styles.answer}>
+          <h3>Your scorecard across {overview.rows.length} areas</h3>
+          <p className={styles.detail}>{overview.examined} {overview.limited ? "most recent " : ""}calls checked · areas need at least 3 scored calls</p>
+          <ul className={styles.overview}>
+            {overview.rows.map(({ behavior, eligible, missed }) => (
+              <li key={behavior}>
+                <span>{coachBehaviors[behavior].label}</span>
+                <span className={styles.meter} aria-hidden="true"><span style={{ width: `${Math.round(((eligible - missed) / eligible) * 100)}%` }} /></span>
+                <strong>{missed ? `Missed ${missed} of ${eligible}` : `Met on all ${eligible}`}</strong>
+              </li>
+            ))}
+          </ul>
+          {overview.rows[0].missed > 0 && <p className={styles.suggestion}>{coachBehaviors[overview.rows[0].behavior].suggestion}</p>}
+        </div>
+      )}
+
       {!pending && assessment && (
         <div aria-live="polite" className={styles.answer}>
-          <h3>{coachBehaviors[assessment.behavior].label}</h3>
-          <p>{assessment.missed
-            ? <>Convo’s scorecard marked <strong>{assessment.missed} of {assessment.eligible} scored calls</strong> as missing this behavior.</>
-            : <>Convo’s scorecard marked this behavior as met on all <strong>{assessment.eligible} scored calls</strong>.</>}
+          <h3>{assessment.focus === "strength" ? "Your strongest area: " : ""}{coachBehaviors[assessment.behavior].label}</h3>
+          <p>{assessment.focus === "strength"
+            ? <>Convo’s scorecard marked this behavior as met on <strong>{assessment.eligible - assessment.missed} of {assessment.eligible} scored calls</strong>.</>
+            : assessment.missed
+              ? <>Convo’s scorecard marked <strong>{assessment.missed} of {assessment.eligible} scored calls</strong> as missing this behavior.</>
+              : <>Convo’s scorecard marked this behavior as met on all <strong>{assessment.eligible} scored calls</strong>.</>}
           </p>
           <p className={styles.detail}>{assessment.examined} {assessment.limited ? "most recent " : ""}calls checked · {assessment.humanReviewed} of {assessment.eligible} scores reviewed by a person</p>
-          {assessment.missed > 0 && <p className={styles.suggestion}>{coachBehaviors[assessment.behavior].suggestion}</p>}
+          {assessment.focus === "improve" && assessment.missed > 0 && <p className={styles.suggestion}>{coachBehaviors[assessment.behavior].suggestion}</p>}
           {!example && <p className={styles.detail}>No verified example is available for this finding.</p>}
         </div>
       )}

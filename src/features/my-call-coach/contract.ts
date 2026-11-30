@@ -19,9 +19,50 @@ export const coachBehaviors = {
     suggestion: "Before recommending anything, ask: What are you trying to solve right now?",
     suggestionHindi: "कुछ सुझाने से पहले पूछें: अभी आप कौन सी समस्या हल करना चाहते हैं?",
   },
+  budget: {
+    criterionId: "sales_qualification_2",
+    question: "Did the agent ask about budget?",
+    guidance: "Yes if budget, price range or affordability was discussed.",
+    label: "Ask about the customer's budget",
+    labelHindi: "ग्राहक का बजट पूछना",
+    suggestion: "Before quoting a rate, ask: What price range are you working with?",
+    suggestionHindi: "रेट बताने से पहले पूछें: आपका बजट लगभग कितना है?",
+  },
+  decisionMaker: {
+    criterionId: "sales_qualification_3",
+    question: "Did the agent identify who makes the decision?",
+    guidance: "Yes if the agent asked who decides or who else is involved.",
+    label: "Find out who makes the decision",
+    labelHindi: "फ़ैसला कौन लेगा, यह पूछना",
+    suggestion: "Ask: Apart from you, who else needs to approve this order?",
+    suggestionHindi: "पूछें: इस ऑर्डर पर आपके अलावा और कौन फ़ैसला लेगा?",
+  },
+  timeline: {
+    criterionId: "sales_qualification_4",
+    question: "Did the agent establish a timeline?",
+    guidance: "Yes if the agent asked when the customer wants to start, buy or decide.",
+    label: "Ask when the customer wants to buy",
+    labelHindi: "ग्राहक कब तक खरीदना चाहता है, यह पूछना",
+    suggestion: "Ask: By when do you need the delivery?",
+    suggestionHindi: "पूछें: आपको डिलीवरी कब तक चाहिए?",
+  },
+  objections: {
+    criterionId: "sales_qualification_6",
+    question: "Did the agent address the customer's objections directly?",
+    guidance: "Not applicable if no objections were raised.",
+    label: "Answer the customer's objections directly",
+    labelHindi: "ग्राहक की आपत्ति का सीधा जवाब देना",
+    suggestion: "When the customer says it is too expensive, ask what they are comparing it with before offering a discount.",
+    suggestionHindi: "जब ग्राहक कहे कि महँगा है, तो छूट देने से पहले पूछें कि वे किस रेट से तुलना कर रहे हैं।",
+  },
 } as const;
 
 export type CoachBehavior = keyof typeof coachBehaviors;
+export const coachBehaviorKeys = Object.keys(coachBehaviors) as CoachBehavior[];
+
+export function isCoachBehavior(value: unknown): value is CoachBehavior {
+  return typeof value === "string" && Object.hasOwn(coachBehaviors, value);
+}
 
 export type EvidenceReference = {
   callId: string;
@@ -50,7 +91,14 @@ export type CoachReply = RecordingReply
   | { kind: "needs-assessment" }
   | { kind: "insufficient"; examined: number; eligible: number; limited: boolean }
   | {
+      kind: "overview";
+      examined: number;
+      limited: boolean;
+      rows: { behavior: CoachBehavior; eligible: number; missed: number }[];
+    }
+  | {
       kind: "assessment";
+      focus: "improve" | "strength";
       behavior: CoachBehavior;
       examined: number;
       eligible: number;
@@ -77,13 +125,13 @@ export function parseCoachInput(value: unknown): CoachInput | null {
   const utterance = value.utterance.trim();
   if (!utterance || utterance.length > 300) return null;
   const previousBehavior = value.previousBehavior;
-  if (previousBehavior !== undefined && previousBehavior !== "nextStep" && previousBehavior !== "discovery") return null;
+  if (previousBehavior !== undefined && !isCoachBehavior(previousBehavior)) return null;
   const ref = value.previousEvidence;
   if (ref === undefined) return { utterance, previousBehavior };
   if (
     !isRecord(ref) || !validId(ref.callId) || !validId(ref.evaluationId) ||
     !validRevision(ref.callRevision) || !validRevision(ref.evaluationRevision) ||
-    (ref.behavior !== "nextStep" && ref.behavior !== "discovery")
+    !isCoachBehavior(ref.behavior)
   ) return null;
   return {
     utterance,

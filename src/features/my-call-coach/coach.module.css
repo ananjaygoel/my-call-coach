@@ -57,3 +57,23 @@
 .example blockquote { margin: 7px 0 12px; }
 .example .hint { margin-left: 9px; }
 .callLink { display: inline-block; color: inherit; text-underline-offset: 3px; text-decoration: underline; }
+.suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.chip {
+  border: 1px solid var(--line-2, #bdceca);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--panel-2, #f3f8f5);
+  color: inherit;
+  font-size: .85rem;
+  font-weight: 550 !important;
+}
+.chip:hover { border-color: #165345; }
+.overview { list-style: none; margin: 12px 0 10px; padding: 0; display: grid; gap: 8px; }
+.overview li { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; align-items: center; gap: 10px; font-size: .88rem; }
+.overview strong { font-weight: 600; white-space: nowrap; }
+.meter { display: block; height: 7px; border-radius: 4px; background: var(--line-2, #d4e3dd); overflow: hidden; }
+.meter span { display: block; height: 100%; background: #165345; }
+@media (max-width: 520px) {
+  .overview li { grid-template-columns: minmax(0, 1fr) auto; }
+  .meter { display: none; }
+}
